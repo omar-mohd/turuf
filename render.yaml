@@ -1,0 +1,9 @@
+# Render Blueprint: one small server for the page and the games.
+services:
+  - type: web
+    name: turuf
+    runtime: node
+    plan: free
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npm start
+    healthCheckPath: /health
