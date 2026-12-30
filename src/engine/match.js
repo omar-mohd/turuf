@@ -10,15 +10,11 @@ export class RuleError extends Error {
 }
 
 /**
- * Rules the spec leaves open. Omar settled tiedRound; nextChooser is still a working choice.
- * Override either per match through `rules`.
+ * A rule the spec leaves open, still a working choice. Override it per match through `rules`.
  * nextChooser: who picks the power suit next within a rotation.
  *   'clockwise' = next seat round the table; 'random' = anyone who has not picked yet.
- * tiedRound: what a 13-13 two-player round does.
- *   'replay' = nobody scores; 'non-chooser' = chooser's opponent wins it;
- *   'last-turuf' = winner of the last Turuf wins it.
  */
-export const DEFAULT_RULES = Object.freeze({ nextChooser: 'clockwise', tiedRound: 'last-turuf' });
+export const DEFAULT_RULES = Object.freeze({ nextChooser: 'clockwise' });
 
 /**
  * Starts a match and deals its first round.
@@ -120,20 +116,14 @@ export function playCard(match, seat, card) {
   const turufs = match.turufs.map((n, side) => n + (side === sideOf(winner) ? 1 : 0));
   const next = { ...match, hands, trick: [], history: [...match.history, { plays: trick, winner }], turufs, turn: winner };
 
-  if (turufs[sideOf(winner)] === turufsToWin(match.players)) return endRound(next, sideOf(winner));
-  if (hands.every((h) => h.length === 0)) return endRound(next, tiedRoundWinner(next, winner));
-  return next;
-}
-
-function tiedRoundWinner(match, lastWinner) {
-  if (match.rules.tiedRound === 'non-chooser') return 1 - sideOf(match.chooser);
-  if (match.rules.tiedRound === 'last-turuf') return sideOf(lastWinner);
-  return null;
+  // Hands run out only at 13-13 with two players, where the last Turuf decides the round.
+  const over = turufs[sideOf(winner)] === turufsToWin(match.players) || hands.every((h) => h.length === 0);
+  return over ? endRound(next, sideOf(winner)) : next;
 }
 
 function endRound(match, side) {
   const rounds = match.rounds.map((n, i) => n + (i === side ? 1 : 0));
-  const won = side !== null && rounds[side] === match.roundsToWin;
+  const won = rounds[side] === match.roundsToWin;
   return {
     ...match,
     rounds,

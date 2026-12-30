@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { io } from 'socket.io-client';
 
 const COLLECT = 1500;
-const KEY = 'turuf-seat-v1'; // { code, token }: the private key to this browser's seat
+const KEY = 'turuf-seat-v1'; // { code, token, left }: the private key to this browser's seat
 const NAME = 'turuf-name';
 
 const read = (key) => { try { return JSON.parse(localStorage.getItem(key)); } catch { return null; } };
@@ -10,7 +10,7 @@ const write = (key, value) => {
   try { value ? localStorage.setItem(key, JSON.stringify(value)) : localStorage.removeItem(key); } catch { /* optional */ }
 };
 
-export const codeInLink = () => (/^#[a-z0-9]{6}$/i.test(location.hash) ? location.hash.slice(1).toUpperCase() : null);
+export const codeInLink = () => (/^#[a-z0-9]{8}$/i.test(location.hash) ? location.hash.slice(1).toUpperCase() : null);
 const showInLink = (code) => history.replaceState(null, '', code ? `#${code}` : location.pathname);
 export const linkTo = (code) => `${location.origin}${location.pathname}#${code}`;
 
@@ -31,8 +31,8 @@ export function useRoom() {
 
   useEffect(() => {
     const saved = read(KEY);
-    // A link to another table wins over a saved seat.
-    if (saved && (!codeInLink() || codeInLink() === saved.code)) seat.current = saved;
+    // A link to another table wins over a saved seat. After leaving, only that table's link or code brings them back.
+    if (saved && (codeInLink() ? codeInLink() === saved.code : !saved.left)) seat.current = saved;
     socket.on('connect', async () => {
       if (seat.current) {
         const answer = await ask('resume', seat.current);
@@ -78,7 +78,14 @@ export function useRoom() {
     lost: status === 'lost',
     savedName: read(NAME) ?? '',
     create: (setup) => sitDown('create', setup),
-    join: (code, name) => sitDown('join', { code, name }),
+    async join(code, name) {
+      const saved = read(KEY);
+      if (saved?.code === code.trim().toUpperCase()) {
+        const back = await sitDown('resume', { ...saved, name });
+        if (back.error !== 'seat') return back;
+      }
+      return sitDown('join', { code, name });
+    },
     look: (code) => ask('look', { code }),
     sit: (to) => ask('sit', { seat: to }),
     start: () => ask('start'),
@@ -87,7 +94,13 @@ export function useRoom() {
     nextRound: () => ask('next'),
     again: () => ask('again'),
     standIn: (s) => ask('standIn', { seat: s }),
-    takeBack: () => { setStatus('connecting'); socket.connect(); },
-    async leave() { await ask('leave'); forget(); showInLink(null); },
+    takeBack: () => { setStatus('lost'); socket.connect(); },
+    async leave() {
+      const kept = view && { ...seat.current, left: true }; // a started game keeps their seat
+      await ask('leave');
+      forget();
+      write(KEY, kept);
+      showInLink(null);
+    },
   };
 }

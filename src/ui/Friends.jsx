@@ -87,8 +87,8 @@ function Entry({ room, onExit }) {
       </form>
       <p className="or">or join with a code</p>
       <form className="join" onSubmit={(e) => { e.preventDefault(); go(() => room.join(code, name)); }}>
-        <label className="field"><input id="code" aria-label="Table code" placeholder="Six-letter code" value={code} maxLength={6} autoCapitalize="characters" autoComplete="off" onChange={(e) => setCode(e.target.value)} /></label>
-        <button className="big second" disabled={busy || code.trim().length !== 6}>Join table</button>
+        <label className="field"><input id="code" aria-label="Table code" placeholder="Eight-letter code" value={code} maxLength={8} autoCapitalize="characters" autoComplete="off" onChange={(e) => setCode(e.target.value)} /></label>
+        <button className="big second" disabled={busy || code.trim().length !== 8}>Join table</button>
       </form>
       <button className="plain" onClick={onExit}>Back to home</button>
     </main>

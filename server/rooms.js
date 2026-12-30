@@ -2,11 +2,12 @@ import { randomBytes } from 'node:crypto';
 import {
   RuleError, choosePower, createMatch, playCard, secureRandomInt, startNextRound, viewFor,
 } from '../src/engine/index.js';
-import { botChoosePower, botPlayCard } from '../src/bots/index.js';
+import { botMove } from '../src/bots/index.js';
 
 // Codes avoid letters and digits that look or sound alike.
 const ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 const BOT_NAMES = ['Zaid', 'Sami', 'Noor', 'Dana'];
+const UNSTARTED = 15 * 60 * 1000; // how long a table that never began waits for someone to return
 const PACE = { choose: 1300, announce: 1900, play: 750, afterTuruf: 2300 };
 
 const fail = (code, message) => { throw new RuleError(code, message); };
@@ -34,16 +35,25 @@ export class Room {
   // ---- people
 
   join(rawName) {
-    const name = this.freeName(cleanName(rawName));
+    const cleaned = cleanName(rawName);
     if (this.match) fail('started', 'That game has already started.');
-    // Fill the seat opposite first, so two friends begin as teammates.
-    const seat = (this.players === 4 ? [0, 2, 1, 3] : [0, 1]).find((s) => !this.seats[s]);
+    const seat = this.openSeat();
     if (seat === undefined) fail('full', 'That table is full.');
+    this.seats[seat] = null;
+    const name = this.freeName(cleaned);
     const token = randomBytes(16).toString('hex');
     this.seats[seat] = { token, name, connected: true, standIn: false, voice: null, mic: false };
     this.hostToken ??= token;
     this.changed();
     return token;
+  }
+
+  /** Where the next person sits. A full table gives up the seat of someone away, but never the creator's. */
+  openSeat() {
+    // Fill the seat opposite first, so two friends begin as teammates.
+    const order = this.players === 4 ? [0, 2, 1, 3] : [0, 1];
+    return order.find((s) => !this.seats[s])
+      ?? order.find((s) => !this.seats[s].connected && this.seats[s].token !== this.hostToken);
   }
 
   freeName(name) {
@@ -165,12 +175,7 @@ export class Room {
     const wait = m.phase === 'choosing' ? this.pace.choose
       : m.trick.length ? this.pace.play
         : m.history.length ? this.pace.afterTuruf : this.pace.announce;
-    this.timer = setTimeout(() => {
-      const view = viewFor(m, seat);
-      this.move((now) => (now.phase === 'choosing'
-        ? choosePower(now, seat, botChoosePower(view, 'normal', this.randomInt))
-        : playCard(now, seat, botPlayCard(view, 'normal', this.randomInt))));
-    }, wait);
+    this.timer = setTimeout(() => this.move((now) => botMove(now, seat, 'normal', this.randomInt)), wait);
   }
 
   /** What one person may see: public table facts and their own cards. Never tokens. */
@@ -200,7 +205,7 @@ export class Rooms {
   create(config) {
     if (this.rooms.size >= this.maxRooms) fail('busy', 'The server is busy. Try again in a few minutes.');
     let code;
-    do code = Array.from({ length: 6 }, () => ALPHABET[secureRandomInt(ALPHABET.length)]).join('');
+    do code = Array.from({ length: 8 }, () => ALPHABET[secureRandomInt(ALPHABET.length)]).join('');
     while (this.rooms.has(code));
     const room = new Room(code, config, this.options);
     this.rooms.set(code, room);
@@ -213,10 +218,13 @@ export class Rooms {
 
   /** Removes tables nobody has been at for a while. */
   sweep(maxEmptyMs, now = Date.now()) {
-    for (const [code, room] of this.rooms) {
-      if (room.emptySince !== null && now - room.emptySince > maxEmptyMs) { room.close(); this.rooms.delete(code); }
+    for (const room of this.rooms.values()) {
+      const wait = room.match ? maxEmptyMs : Math.min(maxEmptyMs, UNSTARTED);
+      if (room.emptySince !== null && now - room.emptySince > wait) this.remove(room);
     }
   }
+
+  remove(room) { room.close(); this.rooms.delete(room.code); }
 
   close() { this.rooms.forEach((r) => r.close()); this.rooms.clear(); }
 }

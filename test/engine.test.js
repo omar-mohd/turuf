@@ -157,14 +157,7 @@ describe('rounds and matches', () => {
     expect(lastTuruf(2, [13, 12])).toMatchObject({ roundWinner: 0, turufs: [14, 12] });
   });
 
-  it('two players: a 13-13 round follows the configured policy', () => {
-    const tie = (tiedRound) => lastTuruf(2, [12, 13], { rules: { nextChooser: 'clockwise', tiedRound } });
-    expect(tie('replay')).toMatchObject({ phase: 'roundOver', roundWinner: null, rounds: [0, 0] });
-    expect(tie('non-chooser').roundWinner).toBe(1);
-    expect(tie('last-turuf').roundWinner).toBe(0);
-  });
-
-  it('two players: by default the last Turuf decides a 13-13 round', () => {
+  it('two players: the last Turuf decides a 13-13 round', () => {
     expect(lastTuruf(2, [12, 13]).roundWinner).toBe(0);
     expect(lastTuruf(2, [12, 13]).rounds).toEqual([1, 0]);
   });

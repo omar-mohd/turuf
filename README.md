@@ -12,6 +12,7 @@ Needs Node 22 or newer.
 
     npm run dev        # development: game server plus live-reloading page
     npm test           # rules, bots and online tables
+    npm run test:browser # joining, voice and leaving, in your installed Chrome
     npm run build:solo # bots-only page in dist-solo, needs no server
 
 `PORT` sets the port. No secrets are needed to run it; voice has two optional ones, below.
@@ -47,6 +48,6 @@ Confirmed by Omar:
 
 Working choices:
 - Within a rotation, the next seat clockwise picks the power suit (`DEFAULT_RULES` in `src/engine/match.js`).
-- No accounts: a nickname plus a six-character code or link.
+- No accounts: a nickname plus an eight-character code or link.
 - The host can start with two or more people, and bots fill the empty seats.
 - There is no turn timer.

@@ -8,7 +8,8 @@
     "build": "vite build",
     "build:solo": "vite build --mode solo --outDir dist-solo",
     "start": "node server/index.js",
-    "test": "vitest run"
+    "test": "vitest run",
+    "test:browser": "vite build && node --test test/browser.js"
   },
   "dependencies": {
     "@fontsource-variable/figtree": "^6.0.0",

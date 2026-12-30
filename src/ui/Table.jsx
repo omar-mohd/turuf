@@ -86,7 +86,7 @@ export function Table({ game }) {
         {game.voice && <MicButton voice={game.voice} />}
         {phase === 'choosing' && turn === ME && (
           <div className="suits">
-            {SUITS.map((s) => <button key={s} id={`power-${s}`} onClick={() => game.choose(s)}><Suit suit={s} />{SUIT_NAMES[s]}</button>)}
+            {SUITS.map((s) => <button key={s} id={`power-${s}`} disabled={game.lost} onClick={() => game.choose(s)}><Suit suit={s} />{SUIT_NAMES[s]}</button>)}
           </div>
         )}
         {missing !== null && !game.lost && <button className="fill" onClick={() => game.standIn(missing)}>Let a bot play for {name(missing)}</button>}
@@ -140,8 +140,10 @@ function Hand({ view, canPlay, onPlay }) {
 export function Sheet({ children, onClose, label }) {
   const ref = useRef(null);
   useEffect(() => { ref.current.showModal(); }, []);
+  // Browsers can close a dialog even when cancel is refused; one with no way out must reopen.
   return (
-    <dialog ref={ref} aria-label={label} onCancel={(e) => { e.preventDefault(); onClose?.(); }}>{children}</dialog>
+    <dialog ref={ref} aria-label={label} onCancel={(e) => { e.preventDefault(); onClose?.(); }}
+      onClose={() => (onClose ? onClose() : ref.current?.showModal())}>{children}</dialog>
   );
 }
 
@@ -181,8 +183,8 @@ function RoundEnd({ view, game, team }) {
       </dl>
       {turufs[0] === turufs[1] && <p>{turufs[0]} each, so the last Turuf decided it.</p>}
       {over
-        ? <><button className="big" onClick={game.again}>Play again</button><button className="big second" onClick={game.leave}>Home</button></>
-        : <button className="big" onClick={game.nextRound}>Next round</button>}
+        ? <><button className="big" disabled={game.lost} onClick={game.again}>Play again</button><button className="big second" onClick={game.leave}>Home</button></>
+        : <button className="big" disabled={game.lost} onClick={game.nextRound}>Next round</button>}
     </Sheet>
   );
 }

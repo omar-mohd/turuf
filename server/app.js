@@ -18,20 +18,19 @@ function cleanSignal(data) {
   throw new RuleError('voice', 'That is not a voice message.');
 }
 
-/** Allows `burst` calls at once, refilling at `perSecond`. */
+/** Returns a check that allows `burst` calls at once, refilling at `perSecond`. */
 function limiter(burst, perSecond) {
   let left = burst;
   let last = Date.now();
-  const refill = () => {
+  return () => {
     const now = Date.now();
     left = Math.min(burst, left + ((now - last) / 1000) * perSecond);
     last = now;
-    return left >= 1;
+    return left >= 1 && Boolean(left--);
   };
-  return { ready: refill, take: () => refill() && Boolean(left--) };
 }
 
-export function createApp({ pace, maxRooms, emptyRoomMs = 2 * HOUR, badCodesPerMinute = 600, actionsPerSecond = 8, iceServers = createIce() } = {}) {
+export function createApp({ pace, maxRooms, emptyRoomMs = 2 * HOUR, actionsPerSecond = 8, iceServers = createIce() } = {}) {
   const app = express();
   app.disable('x-powered-by');
   app.get('/health', (_, res) => res.send('ok'));
@@ -40,8 +39,6 @@ export function createApp({ pace, maxRooms, emptyRoomMs = 2 * HOUR, badCodesPerM
   const http = createServer(app);
   const io = new Server(http, { maxHttpBufferSize: 16384, serveClient: false });
   const sockets = new Map(); // seat token -> the one socket playing it
-  // Shared by everyone, so scanning for open tables is slow however many connections are used.
-  const badCodes = limiter(badCodesPerMinute, badCodesPerMinute / 60);
 
   const send = (room) => {
     for (const seat of room.seats) if (seat?.token) sockets.get(seat.token)?.emit('state', room.stateFor(seat.token));
@@ -55,10 +52,6 @@ export function createApp({ pace, maxRooms, emptyRoomMs = 2 * HOUR, badCodesPerM
     const signalsAllowed = limiter(200, 30);
     let here = null; // { room, token }
 
-    const findRoom = (code) => {
-      if (!badCodes.ready()) throw new RuleError('slow', 'Too many wrong codes. Wait a minute and try again.');
-      try { return rooms.get(code); } catch (e) { badCodes.take(); throw e; }
-    };
     const stepAway = () => {
       if (here && sockets.get(here.token) === socket) {
         sockets.delete(here.token);
@@ -66,6 +59,8 @@ export function createApp({ pace, maxRooms, emptyRoomMs = 2 * HOUR, badCodesPerM
       }
       here = null;
     };
+    /** Before a new seat: gives the old one up, or keeps it for them if that game has started. */
+    const moveOn = () => (here && !here.room.match ? actions.leave() : stepAway());
     const takeSeat = (room, token) => {
       const other = sockets.get(token);
       if (other && other !== socket) { other.emit('replaced'); sockets.delete(token); }
@@ -82,25 +77,25 @@ export function createApp({ pace, maxRooms, emptyRoomMs = 2 * HOUR, badCodesPerM
     const actions = {
       create({ name, players, roundsToWin }) {
         cleanName(name); // check before making a room
-        stepAway();
         const room = rooms.create({ players, roundsToWin });
+        moveOn();
         return takeSeat(room, room.join(name));
       },
       look({ code }) {
-        const room = findRoom(code);
+        const room = rooms.get(code);
         return {
           code: room.code, players: room.players, started: Boolean(room.match),
-          names: room.seats.filter((s) => s?.token).map((s) => s.name), full: room.seats.every(Boolean),
+          names: room.seats.filter((s) => s?.token).map((s) => s.name), full: room.openSeat() === undefined,
         };
       },
       join({ code, name }) {
-        const room = findRoom(code);
+        const room = rooms.get(code);
         const token = room.join(name);
-        stepAway();
+        moveOn();
         return takeSeat(room, token);
       },
       resume({ code, token }) {
-        // Needs the secret key, so it skips the guess limit and never says which part was wrong.
+        // Never says whether the code or the secret key was wrong.
         let room;
         try { room = rooms.get(code); room.seatOf(token); } catch { throw new RuleError('seat', 'That game has ended.'); }
         if (here?.token !== token) stepAway();
@@ -126,13 +121,14 @@ export function createApp({ pace, maxRooms, emptyRoomMs = 2 * HOUR, badCodesPerM
         sockets.delete(token);
         here = null;
         room.leave(token);
+        if (!room.seats.some(Boolean)) rooms.remove(room);
       }),
     };
 
     for (const [name, act] of Object.entries(actions)) {
       socket.on(name, async (data, reply) => {
         const answer = typeof reply === 'function' ? reply : () => {};
-        if (!(name === 'signal' ? signalsAllowed : allowed).take()) return answer({ error: 'slow', message: 'Slow down a little.' });
+        if (!(name === 'signal' ? signalsAllowed : allowed)()) return answer({ error: 'slow', message: 'Slow down a little.' });
         try {
           return answer({ ok: true, ...(await act(data && typeof data === 'object' ? data : {})) });
         } catch (e) {

@@ -7,7 +7,7 @@ const QUIET = { on: false, speaking: new Set(), muted: new Set(), problem: '' };
 export function useVoice(room) {
   const voice = useRef(null);
   const [shown, setShown] = useState(QUIET);
-  const seated = Boolean(room.state);
+  const seated = Boolean(room.state) && room.status !== 'replaced';
 
   useEffect(() => {
     if (!seated) return undefined;

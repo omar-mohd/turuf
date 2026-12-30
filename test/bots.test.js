@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { botChoosePower, botPlayCard } from '../src/bots/index.js';
-import { DECK, choosePower, createMatch, legalFor, playCard, seededRandomInt, startNextRound, viewFor } from '../src/engine/index.js';
+import { botChoosePower, botMove, botPlayCard } from '../src/bots/index.js';
+import { DECK, createMatch, legalFor, seededRandomInt, startNextRound } from '../src/engine/index.js';
 
 /** Plays a whole match; the engine throws if a bot ever tries something illegal. */
 function playMatch({ players, roundsToWin, levels, seed, onMove }) {
@@ -8,11 +8,7 @@ function playMatch({ players, roundsToWin, levels, seed, onMove }) {
   let m = createMatch({ players, roundsToWin }, rnd);
   while (m.phase !== 'matchOver') {
     if (m.phase === 'roundOver') { m = startNextRound(m, rnd); continue; }
-    const seat = m.turn;
-    const view = viewFor(m, seat);
-    m = m.phase === 'choosing'
-      ? choosePower(m, seat, botChoosePower(view, levels[seat % 2], rnd))
-      : playCard(m, seat, botPlayCard(view, levels[seat % 2], rnd));
+    m = botMove(m, m.turn, levels[m.turn % 2], rnd);
     onMove?.(m);
   }
   return m;
