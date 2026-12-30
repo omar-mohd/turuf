@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { choosePower, createMatch, playCard, secureRandomInt, startNextRound, viewFor } from '../engine/index.js';
-import { botChoosePower, botPlayCard } from '../bots/index.js';
+import { botMove } from '../bots/index.js';
 
 const ME = 0;
 const SEATS = { 4: ['You', 'Sami', 'Noor', 'Dana'], 2: ['You', 'Sami'] };
@@ -35,14 +35,9 @@ export function useMatch() {
       act = () => setGame((g) => ({ ...g, collected: g.match.history.length }));
     } else if (match.turn !== null && match.turn !== ME) {
       const seat = match.turn;
-      if (match.phase === 'choosing') {
-        wait = PAUSE.choose;
-        act = () => update((m) => choosePower(m, seat, botChoosePower(viewFor(m, seat), game.level, secureRandomInt)));
-      } else {
-        const opening = match.history.length === 0 && match.trick.length === 0;
-        wait = opening ? PAUSE.announce : PAUSE.play;
-        act = () => update((m) => playCard(m, seat, botPlayCard(viewFor(m, seat), game.level, secureRandomInt)));
-      }
+      const opening = match.history.length === 0 && match.trick.length === 0;
+      wait = match.phase === 'choosing' ? PAUSE.choose : opening ? PAUSE.announce : PAUSE.play;
+      act = () => update((m) => botMove(m, seat, game.level, secureRandomInt));
     } else return undefined;
     const timer = setTimeout(act, wait);
     return () => clearTimeout(timer);

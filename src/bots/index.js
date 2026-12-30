@@ -1,6 +1,14 @@
-import { DECK, SUITS, beats, sideOf, strength, suitOf, winningPlay } from '../engine/index.js';
+import { DECK, SUITS, beats, choosePower, playCard, sideOf, strength, suitOf, viewFor, winningPlay } from '../engine/index.js';
 
-// Bots only ever receive a view from viewFor(): their own hand and what the table has seen.
+// Bots only ever decide from a view from viewFor(): their own hand and what the table has seen.
+
+/** Makes the bot's move for `seat` and returns the changed match. */
+export function botMove(match, seat, level, randomInt) {
+  const view = viewFor(match, seat);
+  return match.phase === 'choosing'
+    ? choosePower(match, seat, botChoosePower(view, level, randomInt))
+    : playCard(match, seat, botPlayCard(view, level, randomInt));
+}
 
 const pick = (list, randomInt) => list[randomInt(list.length)];
 const lowest = (list, value) => list.reduce((a, b) => (value(b) < value(a) ? b : a));

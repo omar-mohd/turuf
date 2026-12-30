@@ -8,6 +8,9 @@ import { codeInLink } from './useRoom.js';
 // `npm run build:solo` makes a bots-only page for places without the game server.
 const ONLINE = import.meta.env.MODE !== 'solo';
 
+// A table link pasted into an open page changes only the address, so load it afresh.
+if (ONLINE) addEventListener('hashchange', () => { if (codeInLink()) location.reload(); });
+
 export function App() {
   const game = useMatch();
   const [friends, setFriends] = useState(ONLINE && codeInLink() !== null);

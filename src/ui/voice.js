@@ -26,6 +26,9 @@ export class Voice {
     this.meter = setInterval(() => this.measure(), 200);
     this.unlock = () => this.links.forEach((l) => l.audio.paused && l.audio.srcObject && this.sound(l));
     document.addEventListener('pointerdown', this.unlock);
+    // Browsers drop the screen lock when the player switches apps.
+    this.returned = () => { if (this.track && document.visibilityState === 'visible') this.keepAwake(); };
+    document.addEventListener('visibilitychange', this.returned);
   }
 
   tell() { this.onChange({ on: Boolean(this.track), speaking: new Set(this.speaking), muted: new Set(this.muted), problem: this.problem }); }
@@ -220,6 +223,7 @@ export class Voice {
     this.dead = true;
     clearInterval(this.meter);
     document.removeEventListener('pointerdown', this.unlock);
+    document.removeEventListener('visibilitychange', this.returned);
     this.links.forEach((l) => this.drop(l));
     if (this.track) { this.track.onended = null; this.track.stop(); this.track = null; }
     this.context?.close();

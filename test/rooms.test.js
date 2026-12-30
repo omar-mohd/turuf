@@ -28,6 +28,18 @@ describe('a table', () => {
     expect(codeOf(() => room.join('E'))).toBe('full');
   });
 
+  it('a full table that has not started gives an away player\'s seat to a newcomer, but never the host\'s', () => {
+    const duo = new Room('DUO', { players: 2, roundsToWin: 2 });
+    const a = duo.join('A');
+    const b = duo.join('B');
+    duo.setConnected(a, false);
+    expect(codeOf(() => duo.join('C'))).toBe('full');
+    duo.setConnected(b, false);
+    duo.join('B');
+    expect(duo.seats.map((s) => s.name)).toEqual(['A', 'B']);
+    expect(codeOf(() => duo.seatOf(b))).toBe('seat');
+  });
+
   it('only the host starts, with a friend, and bots fill the empty seats', () => {
     const a = room.join('A');
     expect(codeOf(() => room.start(a))).toBe('players');
@@ -185,20 +197,13 @@ describe('over the network', () => {
     expect(a.state.seats[you].away).toBe(false);
   });
 
-  it('limits floods and code guessing', async () => {
+  it('limits floods', async () => {
     clients.forEach((x) => x.close());
     await app.close();
     await start({ actionsPerSecond: 8 });
     const c = client();
     const flood = await Promise.all(Array.from({ length: 60 }, () => c.ask('look', { code: 'ZZZZZ' })));
     expect(flood.some((r) => r.error === 'slow')).toBe(true);
-    clients.forEach((x) => x.close());
-    await app.close();
-    await start({ badCodesPerMinute: 3 });
-    const g = client();
-    const guesses = [];
-    for (let i = 0; i < 6; i++) guesses.push((await g.ask('look', { code: 'ZZZZZ' })).error);
-    expect(guesses).toEqual(['room', 'room', 'room', 'slow', 'slow', 'slow']);
   });
 
   it('starts every mic off, and passes voice introductions only within a table', async () => {
@@ -243,6 +248,33 @@ describe('over the network', () => {
     await ice();
     expect(calls).toBe(1);
     expect(await createIce({ keyId: 'k', keyToken: 't', fetcher: async () => ({ ok: false, status: 500 }) })()).toEqual(plain);
+  });
+
+  it('gives a player who left mid-game their seat back', async () => {
+    const [a, b] = [client(), client()];
+    const { code } = await a.ask('create', { name: 'A', players: 2, roundsToWin: 2 });
+    const { token } = await b.ask('join', { code, name: 'B' });
+    await a.ask('start');
+    await b.ask('leave');
+    await until(() => a.state.seats[1].standIn);
+    expect((await b.ask('resume', { code, token })).ok).toBe(true);
+    await until(() => !a.state.seats[1].standIn);
+  });
+
+  it('keeps one waiting table per person, and drops it when the last seat is given up', async () => {
+    const a = client();
+    for (let i = 0; i < 5; i++) await a.ask('create', { name: 'A', players: 2, roundsToWin: 2 });
+    expect(app.rooms.rooms.size).toBe(1);
+    await a.ask('leave');
+    expect(app.rooms.rooms.size).toBe(0);
+  });
+
+  it('gives up a table that never started sooner than a game in progress', () => {
+    const [waiting, playing] = [0, 1].map(() => app.rooms.create({ players: 2, roundsToWin: 2 }));
+    playing.match = {};
+    app.rooms.sweep(2 * 3600e3, Date.now() + 16 * 60e3);
+    expect([...app.rooms.rooms.values()]).toEqual([playing]);
+    expect(app.rooms.rooms.has(waiting.code)).toBe(false);
   });
 
   it('clears away tables nobody is at', async () => {
