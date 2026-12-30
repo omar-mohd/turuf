@@ -72,7 +72,7 @@ export function useRoom() {
   };
 
   return {
-    state, status, view, finished,
+    state, status, view, finished, socket, ask,
     code: state?.code,
     seats: state?.seats,
     lost: status === 'lost',

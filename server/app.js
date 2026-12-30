@@ -3,9 +3,20 @@ import { fileURLToPath } from 'node:url';
 import express from 'express';
 import { Server } from 'socket.io';
 import { RuleError } from '../src/engine/index.js';
+import { createIce } from './ice.js';
 import { Rooms, cleanName } from './rooms.js';
 
 const HOUR = 60 * 60 * 1000;
+
+/** Only the two message kinds browsers need to set up audio, with only their expected fields. */
+function cleanSignal(data) {
+  const { description: d, candidate: c } = data ?? {};
+  if (d && ['offer', 'answer'].includes(d.type) && typeof d.sdp === 'string') return { description: { type: d.type, sdp: d.sdp } };
+  if (c && typeof c.candidate === 'string') {
+    return { candidate: { candidate: c.candidate, sdpMid: c.sdpMid ?? null, sdpMLineIndex: c.sdpMLineIndex ?? null, usernameFragment: c.usernameFragment ?? null } };
+  }
+  throw new RuleError('voice', 'That is not a voice message.');
+}
 
 /** Allows `burst` calls at once, refilling at `perSecond`. */
 function limiter(burst, perSecond) {
@@ -20,14 +31,14 @@ function limiter(burst, perSecond) {
   return { ready: refill, take: () => refill() && Boolean(left--) };
 }
 
-export function createApp({ pace, maxRooms, emptyRoomMs = 2 * HOUR, badCodesPerMinute = 600, actionsPerSecond = 8 } = {}) {
+export function createApp({ pace, maxRooms, emptyRoomMs = 2 * HOUR, badCodesPerMinute = 600, actionsPerSecond = 8, iceServers = createIce() } = {}) {
   const app = express();
   app.disable('x-powered-by');
   app.get('/health', (_, res) => res.send('ok'));
   app.use(express.static(fileURLToPath(new URL('../dist', import.meta.url))));
 
   const http = createServer(app);
-  const io = new Server(http, { maxHttpBufferSize: 4096, serveClient: false });
+  const io = new Server(http, { maxHttpBufferSize: 16384, serveClient: false });
   const sockets = new Map(); // seat token -> the one socket playing it
   // Shared by everyone, so scanning for open tables is slow however many connections are used.
   const badCodes = limiter(badCodesPerMinute, badCodesPerMinute / 60);
@@ -41,6 +52,7 @@ export function createApp({ pace, maxRooms, emptyRoomMs = 2 * HOUR, badCodesPerM
 
   io.on('connection', (socket) => {
     const allowed = limiter(30, actionsPerSecond);
+    const signalsAllowed = limiter(200, 30);
     let here = null; // { room, token }
 
     const findRoom = (code) => {
@@ -101,6 +113,15 @@ export function createApp({ pace, maxRooms, emptyRoomMs = 2 * HOUR, badCodesPerM
       next: seated((room, token) => room.nextRound(token)),
       again: seated((room, token) => room.again(token)),
       standIn: seated((room, token, { seat }) => room.standIn(token, seat)),
+      mic: seated((room, token, { on }) => room.setMic(token, on)),
+      signal: seated((room, token, { to, data }) => {
+        const route = room.voiceRoute(token, to);
+        sockets.get(route.token)?.emit('signal', { from: route.from, data: cleanSignal(data) });
+      }),
+      async ice() {
+        if (!here) throw new RuleError('seat', 'You are not at a table.');
+        return { iceServers: await iceServers() };
+      },
       leave: seated((room, token) => {
         sockets.delete(token);
         here = null;
@@ -109,11 +130,11 @@ export function createApp({ pace, maxRooms, emptyRoomMs = 2 * HOUR, badCodesPerM
     };
 
     for (const [name, act] of Object.entries(actions)) {
-      socket.on(name, (data, reply) => {
+      socket.on(name, async (data, reply) => {
         const answer = typeof reply === 'function' ? reply : () => {};
-        if (!allowed.take()) return answer({ error: 'slow', message: 'Slow down a little.' });
+        if (!(name === 'signal' ? signalsAllowed : allowed).take()) return answer({ error: 'slow', message: 'Slow down a little.' });
         try {
-          return answer({ ok: true, ...act(data && typeof data === 'object' ? data : {}) });
+          return answer({ ok: true, ...(await act(data && typeof data === 'object' ? data : {})) });
         } catch (e) {
           if (e instanceof RuleError) return answer({ error: e.code, message: e.message });
           console.error(name, e);

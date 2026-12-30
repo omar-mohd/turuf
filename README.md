@@ -14,11 +14,19 @@ Needs Node 22 or newer.
     npm test           # rules, bots and online tables
     npm run build:solo # bots-only page in dist-solo, needs no server
 
-`PORT` sets the port. There are no secrets to configure.
+`PORT` sets the port. No secrets are needed to run it; voice has two optional ones, below.
 
 ## Host it
 
 `render.yaml` describes one small server for Render: connect the repository there as a Blueprint. Any host that runs Node and allows WebSockets works. Run a single instance, because games live in its memory. A restart, or a free server going to sleep, ends the games in progress.
+
+## Voice
+
+Players at an online table can talk by tapping the mic. Microphones start off, nothing is recorded, and the sound goes straight between browsers, so players' browsers learn each other's network addresses. A pair only connects once one of them turns a mic on.
+
+- Browsers allow microphones only on an https address (or localhost). Render provides https.
+- Some networks block direct connections. To relay sound for those, create a TURN key in Cloudflare Realtime and set `TURN_KEY_ID` and `TURN_KEY_TOKEN` on the server. Never commit them.
+- Phones may cut the sound when the screen locks or the player switches apps. The screen is kept on while the mic is on, where the browser allows it.
 
 ## How it is built
 
@@ -26,6 +34,8 @@ Needs Node 22 or newer.
 - `src/bots`: bots, which see only their own hand and public play.
 - `server/rooms.js`: private tables. The server shuffles, deals and checks every move, and sends each person only their own cards.
 - `server/app.js`: connections, seat keys and limits.
+- `server/ice.js`: addresses for voice, and the optional relay.
+- `src/ui/voice.js`: live voice between browsers.
 - `src/ui`: screens. `useMatch.js` runs a bots game on the device; `useRoom.js` plays at an online table.
 
 ## Rules the specification left open

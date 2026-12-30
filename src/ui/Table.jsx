@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { SUITS, SUIT_NAMES, sideOf, sortHand, suitOf, turufsToWin, winningPlay } from '../engine/index.js';
 import { Card, Suit } from './Card.jsx';
 import { Face, SEAT_FACES } from './Face.jsx';
+import { MicButton, MuteButton, isTalking } from './Mic.jsx';
 
 // Seats are absolute; places are where they appear, with this player always at the bottom.
 const PLACE = { 4: ['me', 'left', 'top', 'right'], 2: ['me', 'top'] };
@@ -68,10 +69,11 @@ export function Table({ game }) {
           <path d="M50 10L90 50L50 90L10 50Z" fill="none" stroke="#fff3dc" strokeWidth="1.300" />
         </svg>
         {seats.map((s, seat) => seat !== ME && (
-          <div key={seat} className={`seat ${place(seat)} ${active === seat ? 'active' : ''} ${s.away ? 'away' : ''}`}>
+          <div key={seat} className={`seat ${place(seat)} ${active === seat ? 'active' : ''} ${s.away ? 'away' : ''} ${isTalking(s, game.voice) ? 'talking' : ''}`}>
             <Face who={SEAT_FACES[players][seat]} /><span>{s.name}</span>
             <i aria-label={`${view.handCounts[seat]} cards left`}>{view.handCounts[seat]}</i>
             {s.away && <small>{s.standIn ? 'bot playing' : 'away'}</small>}
+            {game.voice && <MuteButton seat={s} voice={game.voice} />}
           </div>
         ))}
         <div className={`trick of${players} ${finished ? `to-${place(finished.winner)}` : ''}`}>
@@ -81,6 +83,7 @@ export function Table({ game }) {
             </div>
           ))}
         </div>
+        {game.voice && <MicButton voice={game.voice} />}
         {phase === 'choosing' && turn === ME && (
           <div className="suits">
             {SUITS.map((s) => <button key={s} id={`power-${s}`} onClick={() => game.choose(s)}><Suit suit={s} />{SUIT_NAMES[s]}</button>)}
@@ -153,6 +156,7 @@ function Menu({ onClose, onLeave, players, code }) {
         <li>The first Turuf can't be led with a power card, unless that is all you hold.</li>
         <li>Win {turufsToWin(players)} Turufs to win the round.{players === 2 && ' At 13 each, the last Turuf decides it.'}</li>
       </ul>
+      {code && <p>To talk, tap the mic on the table. Tap the mic beside someone's face to mute them for yourself.</p>}
       <button className="big" onClick={onClose}>Back to game</button>
       <button className="big second" onClick={onLeave}>Leave table</button>
       <p>{code ? `If you leave, a bot plays for you. Come back with code ${code}.` : 'Your game is saved on this device.'}</p>

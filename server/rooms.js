@@ -24,7 +24,7 @@ export class Room {
   constructor(code, { players, roundsToWin }, { onChange = () => {}, pace = PACE, randomInt = secureRandomInt } = {}) {
     if (![2, 4].includes(players) || ![2, 3].includes(roundsToWin)) fail('config', 'Those game settings are not available.');
     Object.assign(this, { code, players, roundsToWin, onChange, pace, randomInt });
-    this.seats = Array(players).fill(null); // { token, name, connected, standIn } or { bot, name }
+    this.seats = Array(players).fill(null); // { token, name, connected, standIn, voice, mic } or { bot, name }
     this.hostToken = null;
     this.match = null;
     this.timer = null;
@@ -40,7 +40,7 @@ export class Room {
     const seat = (this.players === 4 ? [0, 2, 1, 3] : [0, 1]).find((s) => !this.seats[s]);
     if (seat === undefined) fail('full', 'That table is full.');
     const token = randomBytes(16).toString('hex');
-    this.seats[seat] = { token, name, connected: true, standIn: false };
+    this.seats[seat] = { token, name, connected: true, standIn: false, voice: null, mic: false };
     this.hostToken ??= token;
     this.changed();
     return token;
@@ -61,6 +61,10 @@ export class Room {
   /** Marks a person here or away. Coming back takes the seat back from a stand-in bot. */
   setConnected(token, connected) {
     const seat = this.seats[this.seatOf(token)];
+    // A fresh voice address per connection tells everyone to drop the old audio link.
+    // Microphones always start off.
+    seat.voice = connected ? randomBytes(8).toString('hex') : null;
+    seat.mic = false;
     seat.connected = connected;
     if (connected) seat.standIn = false;
     this.changed();
@@ -68,7 +72,7 @@ export class Room {
 
   leave(token) {
     const seat = this.seatOf(token);
-    if (this.match) Object.assign(this.seats[seat], { connected: false, standIn: true });
+    if (this.match) Object.assign(this.seats[seat], { connected: false, standIn: true, voice: null, mic: false });
     else this.seats[seat] = null;
     this.changed();
   }
@@ -96,6 +100,21 @@ export class Room {
     if (!this.match || !away?.token || away.connected) fail('seat', 'That player is still here.');
     away.standIn = true;
     this.changed();
+  }
+
+  // ---- voice: the server only introduces browsers to each other; sound never passes through it
+
+  setMic(token, on) {
+    this.seats[this.seatOf(token)].mic = on === true;
+    this.onChange(this); // not changed(): that would restart a waiting bot's timer
+  }
+
+  /** Checks a voice introduction stays inside this table. Returns who it is from and for. */
+  voiceRoute(token, to) {
+    const from = this.seats[this.seatOf(token)];
+    const target = typeof to === 'string' ? this.seats.find((s) => s?.voice === to) : null;
+    if (!target || target === from) fail('voice', 'That player is not here.');
+    return { from: from.voice, token: target.token };
   }
 
   // ---- play
@@ -163,7 +182,7 @@ export class Room {
       roundsToWin: this.roundsToWin,
       you,
       host: this.hostSeat(),
-      seats: this.seats.map((s) => s && { name: s.name, bot: Boolean(s.bot), away: !s.bot && !s.connected, standIn: Boolean(s.standIn) }),
+      seats: this.seats.map((s) => s && { name: s.name, bot: Boolean(s.bot), away: !s.bot && !s.connected, standIn: Boolean(s.standIn), voice: s.voice ?? null, mic: Boolean(s.mic) }),
       view: this.match && viewFor(this.match, you),
     };
   }

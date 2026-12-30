@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Choice, OPTIONS, PLAYERS } from './Home.jsx';
 import { Face, SEAT_FACES } from './Face.jsx';
+import { MicButton, MuteButton, isTalking, useVoice } from './Mic.jsx';
 import { Table } from './Table.jsx';
 import { codeInLink, linkTo, useRoom } from './useRoom.js';
 
@@ -9,6 +10,7 @@ const SIZES = { ...PLAYERS, options: [[4, 'Four', 'Two teams of two'], [2, 'Two'
 /** Everything between "Play with friends" and the table. */
 export function Friends({ onExit }) {
   const room = useRoom();
+  const voice = useVoice(room);
   const leave = async () => { await room.leave(); onExit(); };
 
   if (room.status === 'replaced') {
@@ -19,8 +21,8 @@ export function Friends({ onExit }) {
       </main>
     );
   }
-  if (room.view) return <Table game={{ ...room, leave }} />;
-  if (room.state) return <Lobby room={room} onLeave={leave} />;
+  if (room.view) return <Table game={{ ...room, leave, voice }} />;
+  if (room.state) return <Lobby room={room} voice={voice} onLeave={leave} />;
   if (room.status === 'connecting') {
     return (
       <main className="friends">
@@ -95,7 +97,7 @@ function Entry({ room, onExit }) {
 
 const SPOTS = { 4: ['bottom', 'left', 'top', 'right'], 2: ['bottom', 'top'] };
 
-function Lobby({ room, onLeave }) {
+function Lobby({ room, voice, onLeave }) {
   const { code, seats, you, host, players } = room.state;
   const [note, setNote] = useState('');
   const link = linkTo(code);
@@ -119,14 +121,17 @@ function Lobby({ room, onLeave }) {
           const canSit = i !== you && (!s || isHost);
           const label = s ? (i === you ? 'You' : s.name) : 'Sit here';
           return (
-            <button key={i} disabled={!canSit} onClick={() => act(room.sit(i))}
-              aria-label={s && canSit ? `Swap seats with ${s.name}` : label}
-              className={`seat ${SPOTS[players][i]} ${s ? 'taken' : ''} ${s?.away ? 'away' : ''}`}>
-              <Face who={SEAT_FACES[players][i]} /><span>{label}</span>
+            <div key={i} className={`seat ${SPOTS[players][i]} ${s ? 'taken' : ''} ${s?.away ? 'away' : ''} ${isTalking(s, voice) ? 'talking' : ''}`}>
+              <button className="spot" disabled={!canSit} onClick={() => act(room.sit(i))}
+                aria-label={s && canSit ? `Swap seats with ${s.name}` : label}>
+                <Face who={SEAT_FACES[players][i]} /><span>{label}</span>
+              </button>
               {s && (s.away || i === host) && <small>{s.away ? 'away' : 'host'}</small>}
-            </button>
+              {i !== you && <MuteButton seat={s} voice={voice} />}
+            </div>
           );
         })}
+        <MicButton voice={voice} />
         <div className="middle">
           <b>{here} of {players} here</b>
           {players === 4 && <span>Players facing each other are a team. {isHost ? 'Tap a seat to swap.' : 'Tap an empty seat to move.'}</span>}

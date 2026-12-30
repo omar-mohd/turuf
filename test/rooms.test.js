@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { io } from 'socket.io-client';
 import { DECK } from '../src/engine/index.js';
 import { Room, cleanName } from '../server/rooms.js';
+import { createIce } from '../server/ice.js';
 import { createApp } from '../server/app.js';
 
 const FAST = { choose: 1, announce: 1, play: 1, afterTuruf: 1 };
@@ -198,6 +199,50 @@ describe('over the network', () => {
     const guesses = [];
     for (let i = 0; i < 6; i++) guesses.push((await g.ask('look', { code: 'ZZZZZ' })).error);
     expect(guesses).toEqual(['room', 'room', 'room', 'slow', 'slow', 'slow']);
+  });
+
+  it('starts every mic off, and passes voice introductions only within a table', async () => {
+    const [a, b, outsider] = [client(), client(), client()];
+    const { code } = await a.ask('create', { name: 'A', players: 2, roundsToWin: 2 });
+    const { token } = await b.ask('join', { code, name: 'B' });
+    await outsider.ask('create', { name: 'X', players: 2, roundsToWin: 2 });
+    await until(() => a.state?.seats[1] && b.state && outsider.state);
+    expect(a.state.seats.map((s) => s.mic)).toEqual([false, false]);
+    await b.ask('mic', { on: true });
+    await until(() => a.state.seats[1].mic);
+
+    const heard = [];
+    b.on('signal', (m) => heard.push(m));
+    const [va, vb] = a.state.seats.map((s) => s.voice);
+    const data = { description: { type: 'offer', sdp: 'v=0', extra: 1 } };
+    expect((await a.ask('signal', { to: vb, data })).ok).toBe(true);
+    expect((await outsider.ask('signal', { to: vb, data })).error).toBe('voice');
+    expect((await a.ask('signal', { to: vb, data: { junk: 1 } })).error).toBe('voice');
+    expect((await client().ask('signal', { to: vb, data })).error).toBe('seat');
+    expect((await client().ask('ice')).error).toBe('seat');
+    expect(heard).toEqual([{ from: va, data: { description: { type: 'offer', sdp: 'v=0' } } }]);
+
+    b.close();
+    await until(() => a.state.seats[1].away);
+    expect(a.state.seats[1]).toMatchObject({ mic: false, voice: null });
+    const b2 = client();
+    await b2.ask('resume', { code, token });
+    await until(() => a.state.seats[1].voice);
+    expect(a.state.seats[1].voice).not.toBe(vb);
+    expect(a.state.seats[1].mic).toBe(false);
+  });
+
+  it('offers the voice relay only when it is configured, and copes when it is down', async () => {
+    const relay = [{ urls: ['turn:relay'], username: 'u', credential: 'c' }];
+    let calls = 0;
+    const fetcher = async (url, { headers }) => { calls++; expect(headers.Authorization).toBe('Bearer t'); return { ok: true, json: async () => ({ iceServers: relay }) }; };
+    const plain = await createIce()();
+    expect(JSON.stringify(plain)).not.toContain('turn:');
+    const ice = createIce({ keyId: 'k', keyToken: 't', fetcher });
+    expect(await ice()).toEqual(relay);
+    await ice();
+    expect(calls).toBe(1);
+    expect(await createIce({ keyId: 'k', keyToken: 't', fetcher: async () => ({ ok: false, status: 500 }) })()).toEqual(plain);
   });
 
   it('clears away tables nobody is at', async () => {
