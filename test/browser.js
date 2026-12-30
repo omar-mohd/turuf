@@ -96,3 +96,18 @@ test('the round-end window cannot be lost', async () => {
   await next.click();
   await next.waitFor({ state: 'detached' });
 });
+
+test('the friends screen works in wide and short windows', async () => {
+  for (const [width, height] of [[1560, 800], [740, 360]]) {
+    const [host, friend] = [await newPerson(), await newPerson()];
+    await Promise.all([host, friend].map((p) => p.setViewportSize({ width, height })));
+    await host.goto(url);
+    await host.click('#friends');
+    await host.click('label:has(#players-2)'); // a click fails if anything covers its target
+    await host.click('label:has(#roundsToWin-3)');
+    await host.goto('about:blank');
+    await joinTable(friend, await createTable(host, 'omar'), 'ali');
+    await host.click('#start:enabled');
+    await friend.waitForSelector('#menu');
+  }
+});
