@@ -8,9 +8,10 @@ export const OPTIONS = [
 ];
 
 export function Choice({ choice: { key, label, options }, value, onChange }) {
+  // Not a fieldset: iPhone browsers keep its legend out of the grid, which squeezes the choices.
   return (
-    <fieldset>
-      <legend>{label}</legend>
+    <div className="choice" role="radiogroup" aria-label={label}>
+      <b>{label}</b>
       <div className="pair">
         {options.map(([v, title, detail]) => (
           <label key={v}>
@@ -19,7 +20,7 @@ export function Choice({ choice: { key, label, options }, value, onChange }) {
           </label>
         ))}
       </div>
-    </fieldset>
+    </div>
   );
 }
 

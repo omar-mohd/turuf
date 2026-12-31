@@ -16,8 +16,8 @@ header p { margin: 0; }
 .rug { width: 100%; height: auto; display: block; }
 
 form { display: grid; gap: 10px; }
-fieldset { border: 0; margin: 0; padding: 0; display: grid; grid-template-columns: 62px minmax(0, 1fr); align-items: center; }
-legend { float: left; padding: 0; font-weight: 650; }
+.choice { display: grid; grid-template-columns: 62px minmax(0, 1fr); align-items: center; }
+.choice > b { font-weight: 650; }
 .pair { display: grid; grid-template-columns: 1fr 1fr; background: var(--deep); border-radius: 12px; padding: 4px; }
 .pair label { position: relative; cursor: pointer; }
 .pair input { position: absolute; opacity: 0; inset: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; }
@@ -33,7 +33,7 @@ details { margin-top: 8px; }
 details[open] { display: grid; gap: 10px; }
 summary { list-style: none; text-align: center; cursor: pointer; min-height: 44px; display: grid; place-content: center; grid-auto-flow: column; gap: 8px; }
 summary::-webkit-details-marker { display: none; }
-details fieldset + fieldset { margin-top: 10px; }
+details .choice + .choice { margin-top: 10px; }
 
 @media (min-width: 760px) {
   .home { max-width: 1120px; grid-template-columns: minmax(0, 1.25fr) minmax(300px, 1fr); grid-template-rows: auto auto; column-gap: clamp(24px, 5vw, 72px); row-gap: 20px; padding: 24px 32px; }
@@ -68,12 +68,13 @@ details fieldset + fieldset { margin-top: 10px; }
 .seat span { background: #06231a; border-radius: 10px; padding: 1px 9px; margin-top: -12px; position: relative; }
 .seat i { position: absolute; top: -4px; right: -8px; min-width: 24px; padding: 0 5px; text-align: center; font-style: normal; background: var(--cream); color: var(--ink); border-radius: 5px; border: 1px solid var(--ink); }
 .seat.top { top: -14px; left: 50%; translate: -50%; } .seat.left { left: -14px; top: 50%; translate: 0 -50%; } .seat.right { right: -14px; top: 50%; translate: 0 -50%; }
-.seat.active svg { box-shadow: 0 0 0 5px var(--saffron); }
+/* Rings are borders or sit on a wrapper: iPhone browsers clip a shadow set on an svg. */
+.seat.active > svg { border: 5px solid var(--saffron); }
 
 .trick { position: absolute; left: 50%; top: 54%; width: 0; height: 0; }
 .played { --w: calc(var(--cw) * 1.1); position: absolute; width: var(--w); left: calc(var(--w) / -2); top: calc(var(--w) * -.7); translate: var(--x, 0) var(--y, 0); animation: fly .28s ease-out; }
 .played svg { display: block; width: 100%; border-radius: 10%; }
-.played.best { z-index: 1; } .played.best svg { box-shadow: 0 0 0 5px var(--saffron); }
+.played.best { z-index: 1; border-radius: 10% / 7%; box-shadow: 0 0 0 5px var(--saffron); }
 .of4 .me { --y: calc(var(--w) * .62); --fy: 160px; } .of4 .top { --y: calc(var(--w) * -.62); --fy: -160px; }
 .of4 .left { --x: calc(var(--w) * -.86); --fx: -140px; } .of4 .right { --x: calc(var(--w) * .86); --fx: 140px; }
 .of2 .me { --x: calc(var(--w) * .58); --y: 8px; --fy: 160px; } .of2 .top { --x: calc(var(--w) * -.58); --y: -8px; --fy: -160px; }
@@ -100,7 +101,7 @@ details fieldset + fieldset { margin-top: 10px; }
 @keyframes deal { from { transform: translateY(-120px); opacity: 0; } }
 
 dialog { width: min(400px, calc(100vw - 32px)); border: 0; border-radius: 18px; background: var(--cream); color: var(--ink); padding: 20px; }
-dialog[open] { display: grid; gap: 12px; }
+dialog[open] { display: grid; gap: 12px; align-content: start; height: max-content; max-height: calc(100% - 24px); overflow-y: auto; }
 dialog::backdrop { background: rgb(4 24 17 / .72); }
 dialog .big.second { background: #fff; }
 dialog :focus-visible { outline-color: var(--floor); }
@@ -161,7 +162,8 @@ dl { margin: 0; display: grid; grid-template-columns: 1fr 1fr; text-align: cente
 /* Voice */
 .mic { position: absolute; right: 8px; bottom: 8px; z-index: 3; min-width: 60px; height: 56px; padding: 5px 8px; display: grid; justify-items: center; align-content: center; border: 0; border-radius: 14px; background: #06231a; color: var(--cream); font-size: 13px; line-height: 1.2; cursor: pointer; }
 .mic svg { width: 26px; height: 26px; } .mic.on { background: var(--cream); color: var(--ink); }
-.mic.talking, .seat.talking > svg, .seat.talking .spot svg { box-shadow: 0 0 0 5px #7be0a8; }
+.mic.talking { box-shadow: 0 0 0 5px #7be0a8; }
+.seat.talking > svg, .seat.talking .spot svg { border: 5px solid #7be0a8; }
 .mute { position: absolute; top: 2px; left: -34px; width: 44px; height: 44px; padding: 8px; border: 0; background: none; cursor: pointer; }
 .seat.left .mute, .seat.right .mute { top: -46px; left: 50%; translate: -50%; }
 .mute svg { width: 28px; height: 28px; padding: 4px; border-radius: 50%; background: var(--cream); color: var(--ink); display: block; }
